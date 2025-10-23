@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import connectDB from '@/lib/mongodb';
+import User from '@/models/User';
 import { comparePassword, generateToken } from '@/lib/auth';
 
 export async function POST(request) {
   try {
+    await connectDB();
+    
     const body = await request.json();
     const { email, password } = body;
 
@@ -16,7 +19,7 @@ export async function POST(request) {
     }
 
     // Trouver l'utilisateur
-    const user = db.users.findByEmail(email);
+    const user = await User.findOne({ email: email.toLowerCase() });
     if (!user) {
       return NextResponse.json(
         { error: 'Email ou mot de passe incorrect' },
@@ -34,14 +37,24 @@ export async function POST(request) {
     }
 
     // Générer le token
-    const token = generateToken(user);
+    const token = generateToken({
+      id: user._id.toString(),
+      email: user.email,
+      role: user.role,
+    });
 
     // Ne pas renvoyer le mot de passe
-    const { password: _, ...userWithoutPassword } = user;
+    const userResponse = {
+      id: user._id.toString(),
+      nom: user.nom,
+      prenom: user.prenom,
+      email: user.email,
+      role: user.role,
+    };
 
     return NextResponse.json({
       message: 'Connexion réussie',
-      user: userWithoutPassword,
+      user: userResponse,
       token,
     });
 

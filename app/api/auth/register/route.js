@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import connectDB from '@/lib/mongodb';
+import User from '@/models/User';
 import { hashPassword, generateToken } from '@/lib/auth';
 
 export async function POST(request) {
   try {
+    await connectDB();
+    
     const body = await request.json();
     const { nom, prenom, email, password, role } = body;
 
@@ -16,7 +19,7 @@ export async function POST(request) {
     }
 
     // Vérifier si l'utilisateur existe déjà
-    const existingUser = db.users.findByEmail(email);
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
       return NextResponse.json(
         { error: 'Cet email est déjà utilisé' },
@@ -28,23 +31,33 @@ export async function POST(request) {
     const hashedPassword = await hashPassword(password);
 
     // Créer l'utilisateur
-    const newUser = db.users.create({
+    const newUser = await User.create({
       nom,
       prenom,
-      email,
+      email: email.toLowerCase(),
       password: hashedPassword,
-      role: role || 'eleve', // Par défaut élève
+      role: role || 'eleve',
     });
 
     // Générer le token
-    const token = generateToken(newUser);
+    const token = generateToken({
+      id: newUser._id.toString(),
+      email: newUser.email,
+      role: newUser.role,
+    });
 
     // Ne pas renvoyer le mot de passe
-    const { password: _, ...userWithoutPassword } = newUser;
+    const userResponse = {
+      id: newUser._id.toString(),
+      nom: newUser.nom,
+      prenom: newUser.prenom,
+      email: newUser.email,
+      role: newUser.role,
+    };
 
     return NextResponse.json({
       message: 'Inscription réussie',
-      user: userWithoutPassword,
+      user: userResponse,
       token,
     }, { status: 201 });
 

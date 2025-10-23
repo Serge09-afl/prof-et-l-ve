@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import connectDB from '@/lib/mongodb';
+import Note from '@/models/Note';
 import { getUserFromToken } from '@/lib/auth';
 
 // PUT - Modifier une note
 export async function PUT(request, { params }) {
   try {
+    await connectDB();
+    
     const user = getUserFromToken(request);
     if (!user || user.role !== 'professeur') {
       return NextResponse.json(
@@ -17,11 +20,15 @@ export async function PUT(request, { params }) {
     const body = await request.json();
     const { matiere, note, commentaire } = body;
 
-    const updatedNote = db.notes.update(id, {
-      matiere,
-      note: parseFloat(note),
-      commentaire
-    });
+    const updatedNote = await Note.findByIdAndUpdate(
+      id,
+      {
+        matiere,
+        note: parseFloat(note),
+        commentaire
+      },
+      { new: true }
+    );
 
     if (!updatedNote) {
       return NextResponse.json(
@@ -30,7 +37,14 @@ export async function PUT(request, { params }) {
       );
     }
 
-    return NextResponse.json(updatedNote);
+    return NextResponse.json({
+      id: updatedNote._id.toString(),
+      eleveId: updatedNote.eleveId.toString(),
+      matiere: updatedNote.matiere,
+      note: updatedNote.note,
+      commentaire: updatedNote.commentaire,
+      date: updatedNote.date,
+    });
 
   } catch (error) {
     console.error('Erreur PUT note:', error);
@@ -44,6 +58,8 @@ export async function PUT(request, { params }) {
 // DELETE - Supprimer une note
 export async function DELETE(request, { params }) {
   try {
+    await connectDB();
+    
     const user = getUserFromToken(request);
     if (!user || user.role !== 'professeur') {
       return NextResponse.json(
@@ -53,9 +69,9 @@ export async function DELETE(request, { params }) {
     }
 
     const { id } = params;
-    const deleted = db.notes.delete(id);
+    const deletedNote = await Note.findByIdAndDelete(id);
 
-    if (!deleted) {
+    if (!deletedNote) {
       return NextResponse.json(
         { error: 'Note non trouvée' },
         { status: 404 }

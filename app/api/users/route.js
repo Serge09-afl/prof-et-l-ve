@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import connectDB from '@/lib/mongodb';
+import User from '@/models/User';
 import { getUserFromToken } from '@/lib/auth';
 
 // GET - Récupérer les utilisateurs
 export async function GET(request) {
   try {
+    await connectDB();
+    
     const user = getUserFromToken(request);
     if (!user || user.role !== 'professeur') {
       return NextResponse.json(
@@ -16,17 +19,23 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const role = searchParams.get('role');
 
-    let users = db.users.findAll();
-
-    // Filtrer par rôle si spécifié
+    let query = {};
     if (role) {
-      users = users.filter(u => u.role === role);
+      query.role = role;
     }
 
-    // Ne pas renvoyer les mots de passe
-    const usersWithoutPasswords = users.map(({ password, ...user }) => user);
+    const users = await User.find(query).select('-password').sort({ createdAt: -1 });
 
-    return NextResponse.json(usersWithoutPasswords);
+    const usersResponse = users.map(u => ({
+      id: u._id.toString(),
+      nom: u.nom,
+      prenom: u.prenom,
+      email: u.email,
+      role: u.role,
+      createdAt: u.createdAt,
+    }));
+
+    return NextResponse.json(usersResponse);
 
   } catch (error) {
     console.error('Erreur GET users:', error);
